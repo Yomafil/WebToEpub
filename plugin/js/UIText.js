@@ -90,7 +90,7 @@ class UIText { // eslint-disable-line no-unused-vars
         parserDisabledNotification: chrome.i18n.getMessage("parserDisabledNotification"),
         httpFetchCanRetry: chrome.i18n.getMessage("httpFetchCanRetry"),
         warningWebpImage: (relativeHref) => chrome.i18n.getMessage("warningWebpImage", [relativeHref]),
-        warningNoContentTo403ErrorResponse: (hostname) => chrome.i18n.getMessage("warningNoContentTo403ErrorResponse", [hostname])
+        warningAllowRetryOnNoContentFoundError: (hostname) => chrome.i18n.getMessage("warningAllowRetryOnNoContentFoundError", [hostname])
     };
 
     // Default/Placeholder text

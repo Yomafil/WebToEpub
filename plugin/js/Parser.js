@@ -95,13 +95,15 @@ class Parser {
         return {};
     }
 
-    setNoContentToError403Response(url, wrapOptions) {
+    // need checked response
+    setRetryOnNoContentFoundErrorResponse(url, wrapOptions, responseUrl) {
         let ret = {};
         ret.url = url;
         ret.wrapOptions = wrapOptions;
         ret.response = {};
-        ret.response.url = url;
+        ret.response.url = responseUrl;
         ret.response.status = 403;
+        ret.errorMessage = new Error(UIText.Error.errorContentNotFound(url));
         return ret;
     }
 
@@ -628,17 +630,28 @@ class Parser {
             pageParser.removeUnusedElementsToReduceMemoryConsumption(webPageDom);
             let content = pageParser.findContent(webPage.rawDom);
             if (content == null) {
-                if (this.userPreferences.noContentToError403.value) {
+                if (this.userPreferences.allowRetryOnNoContentFoundError.value) {
                     let wrapOptions = {
-                        errorHandler: new FetchErrorHandler()
+                        errorHandler: new FetchErrorHandler(),
+                        parser: pageParser,
                     };
-                    wrapOptions.responseHandler = new FetchResponseHandler();
+                    let CustomNoContentErrorResponse = pageParser.setRetryOnNoContentFoundErrorResponse(webPage.sourceUrl, wrapOptions, webPage.rawDom.baseURI);
+                    let retryResponse = await wrapOptions.errorHandler.allowRetryOnNoContentFoundError(CustomNoContentErrorResponse.url, CustomNoContentErrorResponse.wrapOptions, CustomNoContentErrorResponse.response, CustomNoContentErrorResponse.errorMessage);
                     
-                    let CustomNoContentToError403Response = pageParser.setNoContentToError403Response(webPage.sourceUrl, wrapOptions);
-                    return wrapOptions.errorHandler.onNoContentToError403(CustomNoContentToError403Response.url, CustomNoContentToError403Response.wrapOptions, CustomNoContentToError403Response.response, CustomNoContentToError403Response.errorMessage);
+                    webPage.rawDom = retryResponse.responseXML;
+                    pageParser.preprocessRawDom(webPage.rawDom);
+                    pageParser.removeUnusedElementsToReduceMemoryConsumption(webPage.rawDom);
+                    content = pageParser.findContent(webPage.rawDom);
+
+                    if (content == null) {
+                        let errorMsg = UIText.Error.errorContentNotFound(webPage.sourceUrl);
+                        ChapterUrlsUI.showDownloadState(webPage.row, ChapterUrlsUI.DOWNLOAD_STATE_NONE);
+                        throw new Error(errorMsg);
+                    }
                 }
                 else {
                     let errorMsg = UIText.Error.errorContentNotFound(webPage.sourceUrl);
+                    ChapterUrlsUI.showDownloadState(webPage.row, ChapterUrlsUI.DOWNLOAD_STATE_NONE);
                     throw new Error(errorMsg);
                 }
             }
@@ -675,7 +688,7 @@ class Parser {
 
     // Hook if need to chase hyperlinks in page to get all chapter content
     async fetchChapter(url) {
-        if (this.userPreferences.noContentToError403.value) {
+        if (this.userPreferences.allowRetryOnNoContentFoundError.value) {
             let options = { parser: this };
             return (await HttpClient.wrapFetch(url, options)).responseXML;
         }

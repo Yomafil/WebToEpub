@@ -56,24 +56,39 @@ class FetchErrorHandler {
         }
     }
 
-    onNoContentToError403(url, wrapOptions, response, errorMessage) {
-        let retry = {retryDelay: [1], promptUser: true, HTTP: 403};
+    allowRetryOnNoContentFoundError(url, wrapOptions, response, errorMessage) {
+        let retry = {retryDelay: [], promptUser: true, allowRetryOnNoContentFoundError: true, HTTP: 403};
         wrapOptions.retry = retry;
-        return this.promptUserForRetry(url, wrapOptions, response, errorMessage);
+        return this.promptUserForRetryOnNoContentFoundError(url, wrapOptions, response, errorMessage);
+    }
+
+    promptUserForRetryOnNoContentFoundError(url, wrapOptions, response, failError) {
+        let msg;
+        msg = new Error(UIText.Warning.warningAllowRetryOnNoContentFoundError(new URL(response.url).hostname) + this.makeFailCanRetryMessage(url, response.status));
+        let cancelLabel = this.getCancelButtonText();
+        return new Promise((resolve, reject) => {
+            if (wrapOptions.retry.HTTP === 403) {
+                msg.openurl = response.url;
+                msg.blockurl = url;
+            }
+            msg.retryAction = () => resolve(wrapOptions.parser.fetchChapter(url));
+            msg.cancelAction = () => reject(failError);
+            msg.cancelLabel = cancelLabel;
+            ErrorLog.showErrorMessage(msg);
+        });
     }
 
     promptUserForRetry(url, wrapOptions, response, failError) {
         let msg;
-        let userPreferences = main.getUserPreferences();
-        if (wrapOptions.retry.HTTP === 403) { 
-            if (userPreferences.noContentToError403.value) {
-                msg = new Error(UIText.Warning.warningNoContentTo403ErrorResponse(new URL(response.url).hostname) + this.makeFailCanRetryMessage(url, response.status));
-            }
-            else {
+        if (wrapOptions.retry.allowRetryOnNoContentFoundError) {
+            msg = new Error(UIText.Warning.warningAllowRetryOnNoContentFoundError(new URL(response.url).hostname) + this.makeFailCanRetryMessage(url, response.status));
+        }
+        else {
+            if (wrapOptions.retry.HTTP === 403) { 
                 msg = new Error(UIText.Warning.warning403ErrorResponse(new URL(response.url).hostname) + this.makeFailCanRetryMessage(url, response.status));
+            } else {
+                msg = new Error(new Error(this.makeFailCanRetryMessage(url, response.status)));
             }
-        } else {
-            msg = new Error(new Error(this.makeFailCanRetryMessage(url, response.status)));
         }
         let cancelLabel = this.getCancelButtonText();
         return new Promise((resolve, reject) => {
